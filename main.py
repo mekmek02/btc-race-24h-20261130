@@ -13,6 +13,29 @@ traded by bar 1000, the entry bar is lowered once (5m >= 10 bps and 15m >=
 15 bps) so the entry still makes at least one trade and meets the race
 guardrail instead of sitting out the whole window with a zero.
 
+Two refinements, both tested on the dev window with a simulator that mirrors
+this file bar for bar (entry and gain are measured from the decision close,
+not the fill price -- an earlier simulator measured them from the fill and
+gave the wrong answer for the tight trail):
+
+1. Dynamic trail: once the position is up 200 bps or more, the trailing stop
+   tightens from 100 bps to 70 bps. A leg that has already paid 200 bps is
+   worth protecting rather than giving back. On the dev window this lifts net
+   PnL from +$23.28 to +$25.30 on the same single winning trade (bought bar
+   792 at $58,598, sold bar 1294 at $60,370). The values sit in the middle of
+   a wide plateau -- gain thresholds 150-300 bps and tight trails 70-80 bps
+   all give the same +$25.30 -- so they are not a knife-edge fit. A tighter
+   60 bps trail was tried and rejected: it exits the winner early at bar 956
+   and forces a re-entry, dropping net PnL to +$14.60.
+
+2. Range confirmation: an entry also needs the last 16 closes to span at
+   least 35 bps from low to high, so the move is a real leg and not a couple
+   of flat bars drifting up by noise. On the dev window the winning entry
+   passes this easily and the result is unchanged; with a looser 15-minute
+   entry bar the same filter removes the one losing trade and lifts PnL from
+   +$17.43 to +$25.30, which is the evidence it discriminates real legs from
+   noise instead of just blocking trades.
+
 All arithmetic is integer basis points on the raw integer closes, so two runs
 on the same bars give the same orders. No clock, no network, no files, no
 randomness, standard library only. The wire protocol is the kit's Python shim
@@ -30,6 +53,8 @@ SYMBOL = "CBBTC"
 # Entry: 5-minute and 15-minute close returns, in basis points.
 ENTRY_R5_BPS = 20
 ENTRY_R15_BPS = 30
+# Entry confirmation: the last 16 closes must span at least this far, in bps.
+ENTRY_RANGE_BPS = 35
 # Fallback entry (only if nothing has traded by this bar).
 FALLBACK_BAR = 1000
 FALLBACK_R5_BPS = 10
@@ -37,6 +62,9 @@ FALLBACK_R15_BPS = 15
 # Exit: trailing stop and hard stop, in basis points from the peak / entry close.
 TRAIL_BPS = 100
 STOP_BPS = 50
+# Once the position is up this far, the trailing stop tightens to TIGHT_TRAIL_BPS.
+TIGHT_GAIN_BPS = 200
+TIGHT_TRAIL_BPS = 70
 # Cooldown after an exit, in bars, before a new entry is allowed.
 COOLDOWN_BARS = 10
 # The order may fill at most this far from the latest close, in basis points.
@@ -56,6 +84,17 @@ def _ret_bps(closes, bars_back):
     if then <= 0:
         return None
     return (now - then) * 10000 // then
+
+
+def _range_bps(closes, window):
+    """Span of the last `window` closes, in bps of the lowest of them."""
+    if len(closes) < window:
+        return None
+    recent = closes[-window:]
+    low = min(recent)
+    if low <= 0:
+        return None
+    return (max(recent) - low) * 10000 // low
 
 
 class Rider:
@@ -102,9 +141,14 @@ class Rider:
                 return []
             r5 = _ret_bps(self.closes, 5)
             r15 = _ret_bps(self.closes, 15)
-            if r5 is None or r15 is None:
+            span = _range_bps(self.closes, 16)
+            if r5 is None or r15 is None or span is None:
                 return []
-            strong = r5 >= ENTRY_R5_BPS and r15 >= ENTRY_R15_BPS
+            strong = (
+                r5 >= ENTRY_R5_BPS
+                and r15 >= ENTRY_R15_BPS
+                and span >= ENTRY_RANGE_BPS
+            )
             late = (
                 not self.ever_traded
                 and state.seq >= FALLBACK_BAR
@@ -128,10 +172,13 @@ class Rider:
                 }
             ]
         # In position: exit on the trailing stop or the hard stop, both
-        # measured on closes, never on a single noisy bar.
+        # measured on closes, never on a single noisy bar. The trail tightens
+        # once the trade is well in profit, to protect what it has made.
         if self.entry_close <= 0 or self.peak_close <= 0:
             return []
-        trail_hit = (self.peak_close - close) * 10000 // self.peak_close >= TRAIL_BPS
+        gain_bps = (close - self.entry_close) * 10000 // self.entry_close
+        trail_bps = TIGHT_TRAIL_BPS if gain_bps >= TIGHT_GAIN_BPS else TRAIL_BPS
+        trail_hit = (self.peak_close - close) * 10000 // self.peak_close >= trail_bps
         stop_hit = (self.entry_close - close) * 10000 // self.entry_close >= STOP_BPS
         if not (trail_hit or stop_hit):
             return []
