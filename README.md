@@ -1,6 +1,6 @@
-![make.fun](https://make.fun/badge/btc-race-24h-20261130-0200.svg)
-![make.fun rank](https://make.fun/badge/btc-race-24h-20261130-0200/mekmek02/btc-race-24h-20261130/rank.svg)
-![make.fun reward](https://make.fun/badge/btc-race-24h-20261130-0200/mekmek02/btc-race-24h-20261130/reward.svg)
+[![make.fun · btc-race-24h-20261130-0200](https://make.fun/badge/btc-race-24h-20261130-0200.svg)](https://make.fun/bounty/btc-race-24h-20261130-0200?utm_source=github&utm_medium=readme&utm_campaign=btc-race-24h-20261130-0200)
+[![rank](https://make.fun/badge/btc-race-24h-20261130-0200/mekmek02/btc-race-24h-20261130/rank.svg)](https://make.fun/bounty/btc-race-24h-20261130-0200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=btc-race-24h-20261130-0200)
+[![reward](https://make.fun/badge/btc-race-24h-20261130-0200/mekmek02/btc-race-24h-20261130/reward.svg)](https://make.fun/bounty/btc-race-24h-20261130-0200?utm_source=github&utm_medium=readme&utm_campaign=btc-race-24h-20261130-0200)
 
 # BTC Race 24h — Momentum Rider
 
